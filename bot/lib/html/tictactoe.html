@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tic Tac Toe vs AI</title>
+<style>
+:root{--bg:#0f1220;--card:#181c30;--line:#2a3050;--text:#e9ecff;--mut:#8a92b8;--x:#ff5d73;--o:#4fd1ff;--ok:#43e08a;--acc:#7c6cff}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{min-height:100vh;display:flex;justify-content:center;padding:14px}
+.app{width:100%;max-width:380px;display:flex;flex-direction:column;gap:12px}
+h1{margin:0;font-size:20px;text-align:center;letter-spacing:.5px}
+h1 span{color:var(--x)}h1 b{color:var(--o)}
+.seg{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.seg.two{grid-template-columns:repeat(2,1fr)}
+.seg button,.btn{background:var(--card);color:var(--mut);border:1px solid var(--line);border-radius:10px;padding:9px 4px;font-size:13px;font-weight:600;cursor:pointer}
+.seg button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.lbl{font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:1px;margin:2px 2px -6px}
+.score{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;text-align:center}
+.score div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 4px}
+.score small{display:block;color:var(--mut);font-size:11px}
+.score strong{font-size:20px}
+#status{text-align:center;font-weight:700;min-height:24px;font-size:16px}
+.board{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.cell{aspect-ratio:1;background:var(--card);border:1px solid var(--line);border-radius:14px;font-size:clamp(40px,16vw,64px);font-weight:800;color:var(--text);cursor:pointer;display:flex;align-items:center;justify-content:center;transition:transform .08s,background .15s;padding:0}
+.cell:active:not(:disabled){transform:scale(.95)}
+.cell:disabled{cursor:default}
+.cell.X{color:var(--x)}.cell.O{color:var(--o)}
+.cell.win{background:#1f3a2c;border-color:var(--ok);box-shadow:0 0 0 2px var(--ok) inset}
+.cell.pop{animation:pop .18s ease-out}
+@keyframes pop{from{transform:scale(.4);opacity:0}to{transform:scale(1);opacity:1}}
+.btn{background:var(--acc);color:#fff;border-color:var(--acc);font-size:15px;padding:12px}
+.note{text-align:center;color:var(--mut);font-size:12px}
+</style>
+</head>
+<body>
+<div class="app">
+  <h1><span>TIC</span> TAC <b>TOE</b> vs AI</h1>
+
+  <div class="lbl">Level AI</div>
+  <div class="seg" id="lvl">
+    <button data-v="easy">Mudah</button>
+    <button data-v="medium" class="on">Sedang</button>
+    <button data-v="hard">Susah</button>
+    <button data-v="impossible">Mustahil</button>
+  </div>
+
+  <div class="seg two">
+    <div style="display:contents">
+      <button id="side" class="on" style="color:#fff">Kamu: X</button>
+      <button id="first" class="on" style="color:#fff">Jalan duluan: Kamu</button>
+    </div>
+  </div>
+
+  <div class="score">
+    <div><small>Kamu</small><strong id="sYou" style="color:var(--ok)">0</strong></div>
+    <div><small>Seri</small><strong id="sDraw">0</strong></div>
+    <div><small>AI</small><strong id="sAi" style="color:var(--x)">0</strong></div>
+  </div>
+
+  <div id="status"></div>
+  <div class="board" id="board" role="grid" aria-label="Papan tic tac toe"></div>
+  <button class="btn" id="again">Main lagi</button>
+  <div class="note" id="hint"></div>
+</div>
+
+<script>
+(function(){
+  var LINES=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+  var HINTS={easy:'Mudah: AI jalan acak.',medium:'Sedang: AI menang/menahan kalau sempat, sisanya asal.',hard:'Susah: AI main pintar tapi sesekali salah langkah.',impossible:'Mustahil: AI tidak pernah salah. Paling bagus kamu seri.'};
+  var st={b:Array(9).fill(''),you:'X',ai:'O',turn:'X',over:true,level:'medium',youFirst:true,score:{you:0,draw:0,ai:0},busy:false,timer:null};
+
+  function $(id){return document.getElementById(id)}
+  function result(b){
+    for(var i=0;i<LINES.length;i++){var l=LINES[i];if(b[l[0]]&&b[l[0]]===b[l[1]]&&b[l[0]]===b[l[2]])return{p:b[l[0]],line:l}}
+    return b.indexOf('')<0?{p:'draw'}:null;
+  }
+  function empties(b){var r=[];for(var i=0;i<9;i++)if(!b[i])r.push(i);return r}
+  function rnd(a){return a[Math.floor(Math.random()*a.length)]}
+
+  // minimax: skor dari sudut pandang 'ai'; menang cepat lebih baik, kalah lambat lebih baik
+  function minimax(b,turn,ai,depth,alpha,beta){
+    var r=result(b);
+    if(r){if(r.p==='draw')return 0;return r.p===ai?10-depth:depth-10}
+    var max=turn===ai,best=max?-99:99,e=empties(b);
+    for(var k=0;k<e.length;k++){
+      var i=e[k];b[i]=turn;
+      var s=minimax(b,turn==='X'?'O':'X',ai,depth+1,alpha,beta);
+      b[i]='';
+      if(max){if(s>best)best=s;if(best>alpha)alpha=best}else{if(s<best)best=s;if(best<beta)beta=best}
+      if(beta<=alpha)break;
+    }
+    return best;
+  }
+  function bestMoves(b,ai){
+    var e=empties(b),scores=[],top=-99;
+    for(var k=0;k<e.length;k++){
+      b[e[k]]=ai;var s=minimax(b,ai==='X'?'O':'X',ai,1,-99,99);b[e[k]]='';
+      scores.push(s);if(s>top)top=s;
+    }
+    var out=[];for(k=0;k<e.length;k++)if(scores[k]===top)out.push(e[k]);
+    return out;
+  }
+  function winOrBlock(b,who){
+    var e=empties(b);
+    for(var k=0;k<e.length;k++){b[e[k]]=who;var r=result(b);b[e[k]]='';if(r&&r.p===who)return e[k]}
+    return -1;
+  }
+  function aiMove(b,level,ai){
+    var me=ai,opp=ai==='X'?'O':'X',e=empties(b),m;
+    if(level==='easy')return rnd(e);
+    if(level==='medium'){
+      m=winOrBlock(b,me);if(m>=0)return m;
+      m=winOrBlock(b,opp);if(m>=0&&Math.random()<0.8)return m;
+      return rnd(e);
+    }
+    if(level==='hard'){
+      if(Math.random()<0.15)return rnd(e);   // sesekali salah langkah
+      return rnd(bestMoves(b,ai));
+    }
+    return rnd(bestMoves(b,ai));             // impossible
+  }
+
+  function render(winLine){
+    var board=$('board');
+    var cells=board.children;
+    for(var i=0;i<9;i++){
+      var c=cells[i],v=st.b[i];
+      c.textContent=v;
+      c.className='cell'+(v?' '+v:'')+(winLine&&winLine.indexOf(i)>=0?' win':'');
+      c.disabled=st.over||!!v||st.turn!==st.you;
+      c.setAttribute('aria-label','Kotak '+(i+1)+(v?': '+v:': kosong'));
+    }
+  }
+  function setStatus(t,color){var s=$('status');s.textContent=t;s.style.color=color||''}
+  function scoreUI(){$('sYou').textContent=st.score.you;$('sDraw').textContent=st.score.draw;$('sAi').textContent=st.score.ai}
+
+  function finish(r){
+    st.over=true;
+    if(r.p==='draw'){st.score.draw++;setStatus('Seri! 🤝','var(--mut)')}
+    else if(r.p===st.you){st.score.you++;setStatus('Kamu menang! 🎉','var(--ok)')}
+    else{st.score.ai++;setStatus('AI menang 🤖','var(--x)')}
+    scoreUI();render(r.line);
+  }
+  function place(i,p){
+    st.b[i]=p;
+    var r=result(st.b);
+    if(r){finish(r);return true}
+    st.turn=p==='X'?'O':'X';
+    return false;
+  }
+  function aiTurn(){
+    if(st.over)return;
+    setStatus('AI mikir… 🤔','var(--mut)');render();
+    st.busy=true;
+    st.timer=setTimeout(function(){
+      st.busy=false;
+      var i=aiMove(st.b.slice(),st.level,st.ai);
+      var done=place(i,st.ai);
+      if(!done){setStatus('Giliran kamu ('+st.you+')','var(--text)');render();
+        var cells=$('board').children;if(cells[i])cells[i].classList.add('pop')}
+    },st.level==='easy'?250:450);
+  }
+  function humanTurn(i){
+    if(st.over||st.busy||st.turn!==st.you||st.b[i])return;
+    var done=place(i,st.you);
+    render();$('board').children[i].classList.add('pop');
+    if(!done)aiTurn();
+  }
+  function newGame(){
+    clearTimeout(st.timer);st.busy=false;
+    st.b=Array(9).fill('');st.over=false;st.turn='X';
+    st.ai=st.you==='X'?'O':'X';
+    render();
+    // X selalu jalan duluan; yang pegang X = kamu kalau "Kamu: X"
+    if(st.turn===st.you){setStatus('Giliran kamu ('+st.you+')','var(--text)');render()}
+    else aiTurn();
+  }
+
+  // ---- kontrol ----
+  var board=$('board');
+  for(var i=0;i<9;i++){(function(i){
+    var c=document.createElement('button');c.className='cell';c.type='button';
+    c.addEventListener('click',function(){humanTurn(i)});board.appendChild(c);
+  })(i)}
+  var lv=$('lvl').children;
+  for(var k=0;k<lv.length;k++){lv[k].addEventListener('click',function(){
+    for(var j=0;j<lv.length;j++)lv[j].classList.remove('on');
+    this.classList.add('on');st.level=this.getAttribute('data-v');$('hint').textContent=HINTS[st.level];
+    st.score={you:0,draw:0,ai:0};scoreUI();newGame();
+  })}
+  // pilih sisi: X jalan duluan, O jalan kedua. "Jalan duluan" otomatis mengikuti sisi.
+  $('side').addEventListener('click',function(){
+    st.you=st.you==='X'?'O':'X';
+    this.textContent='Kamu: '+st.you;
+    $('first').textContent='Jalan duluan: '+(st.you==='X'?'Kamu':'AI');
+    newGame();
+  });
+  $('first').addEventListener('click',function(){$('side').click()});
+  $('again').addEventListener('click',newGame);
+
+  $('hint').textContent=HINTS[st.level];
+  window.__ttt={st:st,result:result,aiMove:aiMove,bestMoves:bestMoves,newGame:newGame};
+  newGame();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,52 @@
+name: Update CENTRALVEX Files
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Extract ZIP
+        run: |
+          set -e
+
+          echo "=== CEK ISI ZIP ==="
+          unzip -l Centralvex-fixed.zip
+
+          mkdir -p temp_extract
+          unzip -o Centralvex-fixed.zip -d temp_extract
+
+          echo "=== CEK STRUKTUR ==="
+          find temp_extract/fixed_only -type f
+
+          echo "=== VALIDASI FILE SLOT ==="
+          test -f temp_extract/fixed_only/lib/slots.js
+          test -f temp_extract/fixed_only/lib/slot_html.txt
+
+          echo "=== COPY FILE ==="
+          cp -rf temp_extract/fixed_only/. .
+
+          echo "=== HASIL AKHIR ==="
+          ls -lh lib/
+
+      - name: Commit Changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add -A
+
+          if ! git diff --cached --quiet; then
+            git commit -m "Update CENTRALVEX fixed files"
+            git push
+          else
+            echo "Tidak ada perubahan."
+          fi
